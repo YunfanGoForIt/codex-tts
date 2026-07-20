@@ -118,9 +118,14 @@ export async function loadConfig({
     pollIntervalMs: intValue(env.TTS_POLL_INTERVAL_MS, 600, 100, 10_000),
     rescanIntervalMs: intValue(env.TTS_RESCAN_INTERVAL_MS, 3_000, 500, 60_000),
     playbackEnabled: boolValue(env.TTS_PLAYBACK, true),
-    player: (env.TTS_PLAYER || 'powershell').toLowerCase(),
+    player: (env.TTS_PLAYER || 'auto').toLowerCase(),
     pythonCommand: env.TTS_PYTHON || 'python',
+    afplayCommand: env.TTS_AFPLAY || '/usr/bin/afplay',
     pauseOtherMedia: boolValue(env.TTS_PAUSE_OTHER_MEDIA, true),
+    macosMediaApps: (env.TTS_MACOS_MEDIA_APPS || 'com.apple.Music,com.spotify.client')
+      .split(',')
+      .map((name) => name.trim())
+      .filter(Boolean),
     mediaControlTimeoutMs: intValue(env.TTS_MEDIA_CONTROL_TIMEOUT_MS, 5_000, 1_000, 30_000),
     mediaPauseMaxMs: intValue(env.TTS_MEDIA_PAUSE_MAX_MS, 15 * 60_000, 10_000, 60 * 60_000),
     playbackGainDb: numberValue(env.TTS_PLAYBACK_GAIN_DB ?? localSettings.playbackGainDb, 4, -12, 12),
@@ -141,8 +146,8 @@ export function assertConfig(config) {
     throw new Error('TTS_PHASES must contain commentary, final_answer, or both.');
   }
   if (config.threadSources.size === 0) throw new Error('TTS_THREAD_SOURCES must not be empty.');
-  if (!['auto', 'python', 'powershell', 'none'].includes(config.player)) {
-    throw new Error('TTS_PLAYER must be auto, python, powershell, or none.');
+  if (!['auto', 'python', 'powershell', 'afplay', 'none'].includes(config.player)) {
+    throw new Error('TTS_PLAYER must be auto, python, powershell, afplay, or none.');
   }
   if (!config.model.trim()) throw new Error('MOSI_MODEL must not be empty.');
   let apiUrl;

@@ -5,7 +5,7 @@ function waitForProtocolLine(child, timeoutMs) {
   return new Promise((resolve, reject) => {
     let stdout = '';
     let stderr = '';
-    const timer = setTimeout(() => finish(new Error('Timed out waiting for Windows media control.')), timeoutMs);
+    const timer = setTimeout(() => finish(new Error('Timed out waiting for media control.')), timeoutMs);
 
     const cleanup = () => {
       clearTimeout(timer);
@@ -22,7 +22,7 @@ function waitForProtocolLine(child, timeoutMs) {
     const onStdout = (chunk) => {
       stdout += chunk;
       if (stdout.length > 16_384) {
-        finish(new Error('Windows media control returned too much output.'));
+        finish(new Error('Media control returned too much output.'));
         return;
       }
       const newline = stdout.indexOf('\n');
@@ -32,7 +32,7 @@ function waitForProtocolLine(child, timeoutMs) {
       if (stderr.length < 2_000) stderr += chunk;
     };
     const onError = (error) => finish(error);
-    const onClose = (code) => finish(new Error(`Windows media control exited with code ${code}: ${stderr.trim().slice(0, 300)}`));
+    const onClose = (code) => finish(new Error(`Media control exited with code ${code}: ${stderr.trim().slice(0, 300)}`));
 
     child.stdout.setEncoding('utf8');
     child.stderr.setEncoding('utf8');
@@ -61,29 +61,58 @@ function waitForExit(child, timeoutMs) {
 }
 
 export class MediaController {
-  constructor(config, { logger, spawnImpl = spawn } = {}) {
+  constructor(config, { logger, spawnImpl = spawn, platform = process.platform } = {}) {
     this.config = config;
     this.logger = logger;
     this.spawnImpl = spawnImpl;
-    this.script = path.join(config.projectRoot, 'scripts', 'media-interrupt.ps1');
+    this.platform = platform;
+    this.windowsScript = path.join(config.projectRoot, 'scripts', 'media-interrupt.ps1');
+    this.macosHelper = path.join(config.projectRoot, 'scripts', 'media-interrupt-macos.js');
     this.active = new Set();
+  }
+
+  command() {
+    if (this.platform === 'win32') {
+      return {
+        executable: 'powershell.exe',
+        args: [
+          '-NoLogo',
+          '-NoProfile',
+          '-NonInteractive',
+          '-STA',
+          '-ExecutionPolicy',
+          'Bypass',
+          '-File',
+          this.windowsScript,
+          '-MaxHoldMilliseconds',
+          String(this.config.mediaPauseMaxMs),
+        ],
+      };
+    }
+    if (this.platform === 'darwin') {
+      return {
+        executable: process.execPath,
+        args: [
+          this.macosHelper,
+          '--max-hold-ms',
+          String(this.config.mediaPauseMaxMs),
+          '--apps',
+          this.config.macosMediaApps.join(','),
+        ],
+      };
+    }
+    return null;
   }
 
   async pausePlaying() {
     if (!this.config.pauseOtherMedia) return null;
+    const command = this.command();
+    if (!command) {
+      this.logger?.warn('other_media_pause_unsupported', { platform: this.platform });
+      return null;
+    }
 
-    const child = this.spawnImpl('powershell.exe', [
-      '-NoLogo',
-      '-NoProfile',
-      '-NonInteractive',
-      '-STA',
-      '-ExecutionPolicy',
-      'Bypass',
-      '-File',
-      this.script,
-      '-MaxHoldMilliseconds',
-      String(this.config.mediaPauseMaxMs),
-    ], {
+    const child = this.spawnImpl(command.executable, command.args, {
       cwd: this.config.projectRoot,
       windowsHide: true,
       stdio: ['pipe', 'pipe', 'pipe'],
@@ -93,7 +122,7 @@ export class MediaController {
     try {
       const line = await waitForProtocolLine(child, this.config.mediaControlTimeoutMs);
       const result = JSON.parse(line);
-      if (result.status !== 'ready') throw new Error(`Windows media control was not ready (${result.reason || 'unknown'}).`);
+      if (result.status !== 'ready') throw new Error(`Media control was not ready (${result.reason || 'unknown'}).`);
 
       const handle = {
         child,

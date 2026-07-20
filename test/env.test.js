@@ -46,3 +46,16 @@ test('TTS_PHASES overrides the friendly local phase switches', async (t) => {
   });
   assert.deepEqual([...config.phases], ['commentary', 'final_answer']);
 });
+
+test('cross-platform defaults select the native player and macOS media apps', async (t) => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'codex-tts-env-'));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  const envFile = path.join(root, '.env');
+  const configFile = path.join(root, 'tts.config.json');
+  await fs.writeFile(envFile, 'MOSI_API_KEY=test-key\n');
+
+  const config = await loadConfig({ envFile, configFile, processEnv: {} });
+  assert.equal(config.player, 'auto');
+  assert.equal(config.afplayCommand, '/usr/bin/afplay');
+  assert.deepEqual(config.macosMediaApps, ['com.apple.Music', 'com.spotify.client']);
+});

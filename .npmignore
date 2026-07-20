@@ -1,0 +1,16 @@
+.env
+.env.*
+!.env.example
+
+.runtime/
+.github/
+test/
+voice-samples/
+
+tts.config.json
+voice-samples.config.json
+
+*.log
+*.wav
+*.mp3
+*.m3u8

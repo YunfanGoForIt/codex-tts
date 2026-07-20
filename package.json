@@ -1,8 +1,8 @@
 {
   "name": "codex-mosi-tts",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "type": "module",
-  "description": "A local Windows voice companion that reads Codex progress and final answers aloud with Mosi TTS.",
+  "description": "A local Windows and macOS voice companion that reads Codex progress and final answers aloud with Mosi TTS.",
   "license": "MIT",
   "author": "YunfanGoForIt",
   "repository": {
@@ -19,7 +19,12 @@
     "tts",
     "mosi",
     "windows",
+    "macos",
     "accessibility"
+  ],
+  "os": [
+    "win32",
+    "darwin"
   ],
   "scripts": {
     "start": "node src/cli.js start",
@@ -28,11 +33,11 @@
     "samples": "node scripts/generate-voice-samples.js",
     "speak": "node src/cli.js speak",
     "test": "node --test",
-    "check": "node --check src/cli.js && node --check src/media-controller.js && node --check scripts/generate-voice-samples.js && node --test",
-    "start:background": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/start-background.ps1",
-    "stop": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/stop.ps1",
-    "install:autostart": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/install-autostart.ps1",
-    "uninstall:autostart": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/uninstall-autostart.ps1"
+    "check": "node --check src/cli.js && node --check src/media-controller.js && node --check src/service-manager.js && node --check scripts/media-interrupt-macos.js && node --check scripts/service.js && node --check scripts/generate-voice-samples.js && node --test",
+    "start:background": "node scripts/service.js start",
+    "stop": "node scripts/service.js stop",
+    "install:autostart": "node scripts/service.js install",
+    "uninstall:autostart": "node scripts/service.js uninstall"
   },
   "engines": {
     "node": ">=20"

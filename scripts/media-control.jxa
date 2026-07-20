@@ -1,0 +1,60 @@
+function applicationFor(identifier) {
+  try {
+    return Application(identifier);
+  } catch (_) {
+    return null;
+  }
+}
+
+function isPlaying(app) {
+  try {
+    return String(app.playerState()).toLowerCase() === 'playing';
+  } catch (_) {
+    return false;
+  }
+}
+
+function pauseApplications(identifiers) {
+  const paused = [];
+  for (const identifier of identifiers) {
+    const app = applicationFor(identifier);
+    if (!app) continue;
+    try {
+      if (!app.running() || !isPlaying(app)) continue;
+      app.pause();
+      paused.push(identifier);
+    } catch (_) {
+      // An app may be installed but not expose a compatible scripting API.
+    }
+  }
+  return paused;
+}
+
+function resumeApplications(identifiers) {
+  const resumed = [];
+  for (const identifier of identifiers) {
+    const app = applicationFor(identifier);
+    if (!app) continue;
+    try {
+      if (!app.running() || isPlaying(app)) continue;
+      app.play();
+      resumed.push(identifier);
+    } catch (_) {
+      // Ignore apps that closed or lost Automation permission while TTS played.
+    }
+  }
+  return resumed;
+}
+
+function run(argv) {
+  const [action, ...identifiers] = argv;
+  if (action === 'pause') {
+    const paused = pauseApplications(identifiers);
+    return JSON.stringify({ ok: true, paused });
+  }
+  if (action === 'resume') {
+    const resumed = resumeApplications(identifiers);
+    return JSON.stringify({ ok: true, resumed });
+  }
+  return JSON.stringify({ ok: false, reason: 'unknown_action' });
+}
