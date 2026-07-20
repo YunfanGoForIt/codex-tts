@@ -1,0 +1,12 @@
+{
+  "voices": [
+    {
+      "name": "示例音色 A",
+      "id": "replace-with-a-mosi-voice-id"
+    },
+    {
+      "name": "示例音色 B",
+      "id": "replace-with-another-mosi-voice-id"
+    }
+  ]
+}

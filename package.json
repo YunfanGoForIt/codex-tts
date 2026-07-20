@@ -1,0 +1,40 @@
+{
+  "name": "codex-mosi-tts",
+  "version": "0.1.0",
+  "type": "module",
+  "description": "A local Windows voice companion that reads Codex progress and final answers aloud with Mosi TTS.",
+  "license": "MIT",
+  "author": "YunfanGoForIt",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/YunfanGoForIt/codex-tts.git"
+  },
+  "homepage": "https://github.com/YunfanGoForIt/codex-tts#readme",
+  "bugs": {
+    "url": "https://github.com/YunfanGoForIt/codex-tts/issues"
+  },
+  "keywords": [
+    "codex",
+    "text-to-speech",
+    "tts",
+    "mosi",
+    "windows",
+    "accessibility"
+  ],
+  "scripts": {
+    "start": "node src/cli.js start",
+    "doctor": "node src/cli.js doctor",
+    "voices": "node src/cli.js voices",
+    "samples": "node scripts/generate-voice-samples.js",
+    "speak": "node src/cli.js speak",
+    "test": "node --test",
+    "check": "node --check src/cli.js && node --check src/media-controller.js && node --check scripts/generate-voice-samples.js && node --test",
+    "start:background": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/start-background.ps1",
+    "stop": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/stop.ps1",
+    "install:autostart": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/install-autostart.ps1",
+    "uninstall:autostart": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/uninstall-autostart.ps1"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

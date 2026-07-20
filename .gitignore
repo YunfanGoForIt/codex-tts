@@ -1,0 +1,17 @@
+.env
+.env.*
+!.env.example
+
+.runtime/
+node_modules/
+voice-samples/
+
+tts.config.json
+voice-samples.config.json
+
+*.log
+*.wav
+*.mp3
+*.m3u8
+.DS_Store
+Thumbs.db

@@ -1,0 +1,155 @@
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const sourceDir = path.dirname(fileURLToPath(import.meta.url));
+export const projectRoot = path.resolve(sourceDir, '..');
+
+export function parseDotEnv(source) {
+  const values = {};
+
+  for (const rawLine of String(source).replace(/^\uFEFF/, '').split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (!line || line.startsWith('#')) continue;
+
+    const match = line.match(/^(?:export\s+)?([^\s=]+)\s*=\s*(.*)$/);
+    if (!match) continue;
+
+    const key = match[1];
+    let value = match[2].trim();
+
+    if (value.startsWith('"') && value.endsWith('"')) {
+      value = value.slice(1, -1).replace(/\\n/g, '\n').replace(/\\r/g, '\r').replace(/\\t/g, '\t').replace(/\\"/g, '"').replace(/\\\\/g, '\\');
+    } else if (value.startsWith("'") && value.endsWith("'")) {
+      value = value.slice(1, -1);
+    } else {
+      value = value.replace(/\s+#.*$/, '').trim();
+    }
+
+    values[key] = value;
+  }
+
+  return values;
+}
+
+function boolValue(value, fallback) {
+  if (value === undefined || value === '') return fallback;
+  return !['0', 'false', 'no', 'off'].includes(String(value).toLowerCase());
+}
+
+function intValue(value, fallback, min, max) {
+  const parsed = Number.parseInt(value, 10);
+  if (!Number.isFinite(parsed)) return fallback;
+  return Math.min(max, Math.max(min, parsed));
+}
+
+function numberValue(value, fallback, min, max) {
+  const parsed = Number(value);
+  if (!Number.isFinite(parsed)) return fallback;
+  return Math.min(max, Math.max(min, parsed));
+}
+
+function phaseSet(env, localSettings) {
+  if (env.TTS_PHASES !== undefined && env.TTS_PHASES !== '') {
+    return new Set(
+      env.TTS_PHASES
+        .split(',')
+        .map((phase) => phase.trim())
+        .filter(Boolean),
+    );
+  }
+
+  const hasSwitches = env.TTS_SPEAK_COMMENTARY !== undefined
+    || env.TTS_SPEAK_FINAL_ANSWER !== undefined
+    || Object.hasOwn(localSettings, 'speakCommentary')
+    || Object.hasOwn(localSettings, 'speakFinalAnswer');
+  if (!hasSwitches) return new Set(['commentary', 'final_answer']);
+
+  const phases = [];
+  if (boolValue(env.TTS_SPEAK_COMMENTARY ?? localSettings.speakCommentary, true)) phases.push('commentary');
+  if (boolValue(env.TTS_SPEAK_FINAL_ANSWER ?? localSettings.speakFinalAnswer, true)) phases.push('final_answer');
+  return new Set(phases);
+}
+
+export async function loadConfig({
+  envFile = path.join(projectRoot, '.env'),
+  configFile = path.join(projectRoot, 'tts.config.json'),
+  processEnv = process.env,
+} = {}) {
+  let fileValues = {};
+  let localSettings = {};
+  try {
+    fileValues = parseDotEnv(await fs.readFile(envFile, 'utf8'));
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+  }
+  try {
+    localSettings = JSON.parse(await fs.readFile(configFile, 'utf8'));
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw new Error(`Invalid ${configFile}: ${error.message}`);
+  }
+
+  const env = { ...fileValues, ...processEnv };
+  const phases = phaseSet(env, localSettings);
+  const threadSources = new Set(
+    (env.TTS_THREAD_SOURCES || 'user,automation')
+      .split(',')
+      .map((source) => source.trim())
+      .filter(Boolean),
+  );
+
+  return {
+    apiKey: env.MOSI_API_KEY || env['MOSI-API-KEY'] || env.MOSS_API_KEY || '',
+    apiBaseUrl: (env.MOSI_API_BASE_URL || 'https://api.mosi.cn').replace(/\/+$/, ''),
+    model: env.MOSI_MODEL || 'moss-tts',
+    voiceId: env.MOSI_VOICE_ID || env['MOSI-VOICE-ID'] || localSettings.voiceId || '',
+    voiceName: env.MOSI_VOICE_NAME || localSettings.voiceName || '',
+    sessionsDir: path.resolve(env.CODEX_SESSIONS_DIR || path.join(os.homedir(), '.codex', 'sessions')),
+    runtimeDir: path.resolve(env.TTS_RUNTIME_DIR || path.join(projectRoot, '.runtime')),
+    phases,
+    threadSources,
+    commentaryPrefix: env.TTS_COMMENTARY_PREFIX ?? '进度更新。',
+    finalPrefix: env.TTS_FINAL_PREFIX ?? '任务完成。',
+    maxCharsPerRequest: intValue(env.TTS_MAX_CHARS_PER_REQUEST, 500, 200, 5000),
+    requestTimeoutMs: intValue(env.MOSI_REQUEST_TIMEOUT_MS, 180_000, 5_000, 600_000),
+    retryLimit: intValue(env.MOSI_RETRY_LIMIT, 3, 0, 8),
+    maxAudioBytes: intValue(env.MOSI_MAX_AUDIO_BYTES, 100 * 1024 * 1024, 1024, 512 * 1024 * 1024),
+    pollIntervalMs: intValue(env.TTS_POLL_INTERVAL_MS, 600, 100, 10_000),
+    rescanIntervalMs: intValue(env.TTS_RESCAN_INTERVAL_MS, 3_000, 500, 60_000),
+    playbackEnabled: boolValue(env.TTS_PLAYBACK, true),
+    player: (env.TTS_PLAYER || 'powershell').toLowerCase(),
+    pythonCommand: env.TTS_PYTHON || 'python',
+    pauseOtherMedia: boolValue(env.TTS_PAUSE_OTHER_MEDIA, true),
+    mediaControlTimeoutMs: intValue(env.TTS_MEDIA_CONTROL_TIMEOUT_MS, 5_000, 1_000, 30_000),
+    mediaPauseMaxMs: intValue(env.TTS_MEDIA_PAUSE_MAX_MS, 15 * 60_000, 10_000, 60 * 60_000),
+    playbackGainDb: numberValue(env.TTS_PLAYBACK_GAIN_DB ?? localSettings.playbackGainDb, 4, -12, 12),
+    playbackRate: numberValue(env.TTS_PLAYBACK_RATE ?? localSettings.playbackRate, 1, 0.5, 2),
+    logLevel: (env.TTS_LOG_LEVEL || 'info').toLowerCase(),
+    envFile,
+    configFile,
+    projectRoot,
+  };
+}
+
+export function assertConfig(config) {
+  if (!config.apiKey) {
+    throw new Error(`Mosi API key is missing. Add MOSI-API-KEY to ${config.envFile}`);
+  }
+  const validPhases = new Set(['commentary', 'final_answer']);
+  if (config.phases.size === 0 || [...config.phases].some((phase) => !validPhases.has(phase))) {
+    throw new Error('TTS_PHASES must contain commentary, final_answer, or both.');
+  }
+  if (config.threadSources.size === 0) throw new Error('TTS_THREAD_SOURCES must not be empty.');
+  if (!['auto', 'python', 'powershell', 'none'].includes(config.player)) {
+    throw new Error('TTS_PLAYER must be auto, python, powershell, or none.');
+  }
+  if (!config.model.trim()) throw new Error('MOSI_MODEL must not be empty.');
+  let apiUrl;
+  try {
+    apiUrl = new URL(config.apiBaseUrl);
+  } catch {
+    throw new Error('MOSI_API_BASE_URL must be a valid URL.');
+  }
+  if (apiUrl.protocol !== 'https:') throw new Error('MOSI_API_BASE_URL must use HTTPS.');
+}
