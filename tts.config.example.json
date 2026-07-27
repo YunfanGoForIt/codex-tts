@@ -1,4 +1,5 @@
 {
+  "ttsProvider": "mosi",
   "voiceId": "",
   "voiceName": "",
   "playbackGainDb": 4,
@@ -9,5 +10,12 @@
   "finalSummaryMinChars": 100,
   "finalSummaryMaxChars": 150,
   "stepfunSecretFile": "",
-  "stepfunModel": "step-3.7-flash"
+  "stepfunModel": "step-3.7-flash",
+  "stepfunTtsModel": "stepaudio-2.5-tts",
+  "stepfunTtsVoice": "yuanqishaonv",
+  "stepfunTtsInstruction": "自然、轻快、温暖，像可靠的年轻女性助手，清晰播报任务结果，不过度夸张。",
+  "stepfunTtsSpeed": 1.0,
+  "stepfunTtsVolume": 1.0,
+  "stepfunTtsTextNormalization": "enhanced",
+  "stepfunTtsSampleRate": 48000
 }

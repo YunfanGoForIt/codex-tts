@@ -5,6 +5,7 @@ import { loadConfig, assertConfig } from './env.js';
 import { createLogger } from './logger.js';
 import { MosiClient } from './mosi-client.js';
 import { StepfunClient } from './stepfun-client.js';
+import { StepfunTtsClient } from './stepfun-tts-client.js';
 import { FinalSummarizer } from './final-summarizer.js';
 import { AudioPlayer } from './player.js';
 import { SpeechQueue } from './speech-queue.js';
@@ -16,7 +17,9 @@ async function build() {
   const config = await loadConfig();
   assertConfig(config);
   const logger = createLogger(config.logLevel);
-  const client = new MosiClient(config, { logger });
+  const client = config.ttsProvider === 'stepfun'
+    ? new StepfunTtsClient(config, { logger })
+    : new MosiClient(config, { logger });
   const stepfunClient = new StepfunClient(config, { logger });
   const summarizer = new FinalSummarizer(config, { client: stepfunClient, logger });
   const player = new AudioPlayer(config, { logger });
@@ -46,6 +49,8 @@ async function startBridge() {
     await lock.markReady({
       phases: [...config.phases],
       threadSources: [...config.threadSources],
+      ttsProvider: config.ttsProvider,
+      ttsModel: config.ttsProvider === 'stepfun' ? config.stepfunTtsModel : config.model,
       pauseOtherMedia: config.pauseOtherMedia,
       playbackGainDb: config.playbackGainDb,
       playbackRate: config.playbackRate,
@@ -57,6 +62,8 @@ async function startBridge() {
       pid: process.pid,
       phases: [...config.phases],
       threadSources: [...config.threadSources],
+      ttsProvider: config.ttsProvider,
+      ttsModel: config.ttsProvider === 'stepfun' ? config.stepfunTtsModel : config.model,
       voiceId: voice.id,
       voiceName: voice.name,
       player: playback,
@@ -119,7 +126,9 @@ async function doctor() {
   const playback = await player.check();
   console.log(JSON.stringify({
     ok,
-    apiKey: 'present',
+    ttsProvider: config.ttsProvider,
+    ttsApiKey: 'present',
+    ttsModel: config.ttsProvider === 'stepfun' ? config.stepfunTtsModel : config.model,
     sessionsDir: config.sessionsDir,
     phases: [...config.phases],
     voiceList,
@@ -147,7 +156,7 @@ async function listVoices() {
 }
 
 async function speak(args) {
-  const { client, player } = await build();
+  const { config, client, player } = await build();
   const text = args.join(' ').trim() || 'Codex 语音陪伴已连接。';
   const synthesisStartedAt = Date.now();
   const audio = await client.synthesize(text);
@@ -162,6 +171,8 @@ async function speak(args) {
   }
   console.log(JSON.stringify({
     ok: true,
+    provider: config.ttsProvider,
+    model: config.ttsProvider === 'stepfun' ? config.stepfunTtsModel : config.model,
     chars: text.length,
     synthesisMs,
     playbackMs: Date.now() - playbackStartedAt,

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { loadConfig, parseDotEnv, parseStepfunApiKey } from '../src/env.js';
+import { assertConfig, loadConfig, parseDotEnv, parseStepfunApiKey } from '../src/env.js';
 
 test('parseDotEnv supports the existing hyphenated key', () => {
   const parsed = parseDotEnv('MOSI-API-KEY=secret-value\nMOSI_VOICE_ID="voice-1"\n');
@@ -66,6 +66,9 @@ test('cross-platform defaults select the native player and macOS media apps', as
   assert.equal(config.summarizeFinalAnswer, true);
   assert.equal(config.finalSummaryMinChars, 100);
   assert.equal(config.finalSummaryMaxChars, 150);
+  assert.equal(config.ttsProvider, 'mosi');
+  assert.equal(config.stepfunTtsModel, 'stepaudio-2.5-tts');
+  assert.equal(config.stepfunTtsVoice, 'yuanqishaonv');
 });
 
 test('StepFun key can stay in an external ignored secret file', async (t) => {
@@ -88,4 +91,30 @@ test('StepFun key can stay in an external ignored secret file', async (t) => {
   assert.equal(config.stepfunSecretFile, secretFile);
   assert.equal(config.finalSummaryMinChars, 110);
   assert.equal(config.finalSummaryMaxChars, 140);
+});
+
+test('StepFun can be the active TTS provider without a Mosi key', async (t) => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'codex-tts-stepfun-provider-'));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  const envFile = path.join(root, '.env');
+  const configFile = path.join(root, 'tts.config.json');
+  const secretFile = path.join(root, 'StepfunAI.txt');
+  await fs.writeFile(envFile, '');
+  await fs.writeFile(secretFile, 'StepPlan-api-key=step-speech-secret\n');
+  await fs.writeFile(configFile, JSON.stringify({
+    ttsProvider: 'stepfun',
+    stepfunSecretFile: secretFile,
+    stepfunTtsVoice: 'linjiajiejie',
+    stepfunTtsSpeed: 1.1,
+    stepfunTtsVolume: 1.2,
+  }));
+
+  const config = await loadConfig({ envFile, configFile, processEnv: {} });
+  assert.doesNotThrow(() => assertConfig(config));
+  assert.equal(config.ttsProvider, 'stepfun');
+  assert.equal(config.apiKey, '');
+  assert.equal(config.stepfunApiKey, 'step-speech-secret');
+  assert.equal(config.stepfunTtsVoice, 'linjiajiejie');
+  assert.equal(config.stepfunTtsSpeed, 1.1);
+  assert.equal(config.stepfunTtsVolume, 1.2);
 });

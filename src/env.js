@@ -131,6 +131,7 @@ export async function loadConfig({
   );
 
   return {
+    ttsProvider: String(env.TTS_PROVIDER || localSettings.ttsProvider || 'mosi').trim().toLowerCase(),
     apiKey: env.MOSI_API_KEY || env['MOSI-API-KEY'] || env.MOSS_API_KEY || '',
     apiBaseUrl: (env.MOSI_API_BASE_URL || 'https://api.mosi.cn').replace(/\/+$/, ''),
     model: env.MOSI_MODEL || 'moss-tts',
@@ -154,6 +155,31 @@ export async function loadConfig({
     stepfunModel: env.STEPFUN_CHAT_MODEL || localSettings.stepfunModel || 'step-3.7-flash',
     stepfunTimeoutMs: intValue(env.STEPFUN_TIMEOUT_MS, 60_000, 5_000, 180_000),
     stepfunRetryLimit: intValue(env.STEPFUN_RETRY_LIMIT, 1, 0, 3),
+    stepfunTtsApiBaseUrl: (env.STEPFUN_TTS_API_BASE || 'https://api.stepfun.com').replace(/\/+$/, ''),
+    stepfunTtsModel: env.STEPFUN_TTS_MODEL || localSettings.stepfunTtsModel || 'stepaudio-2.5-tts',
+    stepfunTtsVoice: env.STEPFUN_TTS_VOICE || localSettings.stepfunTtsVoice || 'yuanqishaonv',
+    stepfunTtsInstruction: env.STEPFUN_TTS_INSTRUCTION
+      ?? localSettings.stepfunTtsInstruction
+      ?? '自然、轻快、温暖，像可靠的年轻女性助手，清晰播报任务结果，不过度夸张。',
+    stepfunTtsSpeed: numberValue(env.STEPFUN_TTS_SPEED ?? localSettings.stepfunTtsSpeed, 1, 0.5, 2),
+    stepfunTtsVolume: numberValue(env.STEPFUN_TTS_VOLUME ?? localSettings.stepfunTtsVolume, 1, 0.1, 2),
+    stepfunTtsTextNormalization: String(
+      env.STEPFUN_TTS_TEXT_NORMALIZATION || localSettings.stepfunTtsTextNormalization || 'enhanced',
+    ).toLowerCase(),
+    stepfunTtsSampleRate: intValue(
+      env.STEPFUN_TTS_SAMPLE_RATE ?? localSettings.stepfunTtsSampleRate,
+      48_000,
+      8_000,
+      48_000,
+    ),
+    stepfunTtsTimeoutMs: intValue(env.STEPFUN_TTS_TIMEOUT_MS, 180_000, 5_000, 600_000),
+    stepfunTtsRetryLimit: intValue(env.STEPFUN_TTS_RETRY_LIMIT, 2, 0, 8),
+    stepfunTtsMaxAudioBytes: intValue(
+      env.STEPFUN_TTS_MAX_AUDIO_BYTES,
+      100 * 1024 * 1024,
+      1024,
+      512 * 1024 * 1024,
+    ),
     maxCharsPerRequest: intValue(env.TTS_MAX_CHARS_PER_REQUEST, 500, 200, 5000),
     requestTimeoutMs: intValue(env.MOSI_REQUEST_TIMEOUT_MS, 180_000, 5_000, 600_000),
     retryLimit: intValue(env.MOSI_RETRY_LIMIT, 3, 0, 8),
@@ -181,8 +207,14 @@ export async function loadConfig({
 }
 
 export function assertConfig(config) {
-  if (!config.apiKey) {
+  if (!['mosi', 'stepfun'].includes(config.ttsProvider)) {
+    throw new Error('TTS_PROVIDER must be mosi or stepfun.');
+  }
+  if (config.ttsProvider === 'mosi' && !config.apiKey) {
     throw new Error(`Mosi API key is missing. Add MOSI-API-KEY to ${config.envFile}`);
+  }
+  if (config.ttsProvider === 'stepfun' && !config.stepfunApiKey) {
+    throw new Error(`StepFun API key is missing. Add STEPFUN_API_KEY or STEPFUN_SECRET_FILE to ${config.envFile}`);
   }
   const validPhases = new Set(['commentary', 'final_answer']);
   if (config.phases.size === 0 || [...config.phases].some((phase) => !validPhases.has(phase))) {
@@ -194,14 +226,31 @@ export function assertConfig(config) {
   }
   if (!config.model.trim()) throw new Error('MOSI_MODEL must not be empty.');
   if (!config.stepfunModel.trim()) throw new Error('STEPFUN_CHAT_MODEL must not be empty.');
+  if (!config.stepfunTtsModel.trim()) throw new Error('STEPFUN_TTS_MODEL must not be empty.');
+  if (!config.stepfunTtsVoice.trim()) throw new Error('STEPFUN_TTS_VOICE must not be empty.');
+  if (!['standard', 'enhanced'].includes(config.stepfunTtsTextNormalization)) {
+    throw new Error('STEPFUN_TTS_TEXT_NORMALIZATION must be standard or enhanced.');
+  }
+  if (![8000, 16000, 22050, 24000, 48000].includes(config.stepfunTtsSampleRate)) {
+    throw new Error('STEPFUN_TTS_SAMPLE_RATE must be 8000, 16000, 22050, 24000, or 48000.');
+  }
+  if (config.stepfunTtsInstruction.length > 200) {
+    throw new Error('STEPFUN_TTS_INSTRUCTION must not exceed 200 characters.');
+  }
+  if (config.ttsProvider === 'stepfun' && config.maxCharsPerRequest > 1000) {
+    throw new Error('TTS_MAX_CHARS_PER_REQUEST must not exceed 1000 with StepFun TTS.');
+  }
   let apiUrl;
   let stepfunUrl;
+  let stepfunTtsUrl;
   try {
     apiUrl = new URL(config.apiBaseUrl);
     stepfunUrl = new URL(config.stepfunApiBaseUrl);
+    stepfunTtsUrl = new URL(config.stepfunTtsApiBaseUrl);
   } catch {
-    throw new Error('MOSI_API_BASE_URL and STEPFUN_API_BASE must be valid URLs.');
+    throw new Error('MOSI_API_BASE_URL, STEPFUN_API_BASE, and STEPFUN_TTS_API_BASE must be valid URLs.');
   }
   if (apiUrl.protocol !== 'https:') throw new Error('MOSI_API_BASE_URL must use HTTPS.');
   if (stepfunUrl.protocol !== 'https:') throw new Error('STEPFUN_API_BASE must use HTTPS.');
+  if (stepfunTtsUrl.protocol !== 'https:') throw new Error('STEPFUN_TTS_API_BASE must use HTTPS.');
 }
