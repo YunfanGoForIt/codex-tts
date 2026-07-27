@@ -4,21 +4,40 @@ $runtimeDir = Join-Path $projectRoot '.runtime'
 $pidPath = Join-Path $runtimeDir 'bridge.pid.json'
 $readyPath = Join-Path $runtimeDir 'bridge.ready.json'
 $cliPath = [System.IO.Path]::GetFullPath((Join-Path $projectRoot 'src\cli.js'))
+. (Join-Path $PSScriptRoot 'windows-bridge-processes.ps1')
 
 New-Item -ItemType Directory -Path $runtimeDir -Force | Out-Null
 
+$registeredPid = 0
 if (Test-Path -LiteralPath $pidPath) {
     try {
         $state = Get-Content -LiteralPath $pidPath -Raw | ConvertFrom-Json
         $existing = Get-CimInstance Win32_Process -Filter "ProcessId = $([int]$state.pid)" -ErrorAction Stop
-        if ($null -ne $existing -and $existing.Name -match '^node(?:\.exe)?$' -and $existing.CommandLine -like "*$cliPath*") {
-            Write-Output "Codex Mosi TTS is already running (PID $($existing.ProcessId))."
-            exit 0
+        $registeredMatches = @(Get-CodexTtsBridgeProcesses -CliPath $cliPath | Where-Object {
+            [int]$_.ProcessId -eq [int]$existing.ProcessId
+        })
+        if ($registeredMatches.Count -eq 1) {
+            $registeredPid = [int]$existing.ProcessId
+        } else {
+            Remove-Item -LiteralPath $pidPath -Force -ErrorAction SilentlyContinue
         }
-        Remove-Item -LiteralPath $pidPath -Force -ErrorAction SilentlyContinue
     } catch {
         Remove-Item -LiteralPath $pidPath -Force -ErrorAction SilentlyContinue
     }
+}
+
+$duplicatePids = [System.Collections.Generic.List[int]]::new()
+foreach ($bridge in @(Get-CodexTtsBridgeProcesses -CliPath $cliPath)) {
+    if ([int]$bridge.ProcessId -eq $registeredPid) { continue }
+    Stop-CodexTtsBridgeProcess -ProcessInfo $bridge -CliPath $cliPath
+    [void]$duplicatePids.Add([int]$bridge.ProcessId)
+}
+if ($duplicatePids.Count -gt 0) {
+    Write-Output "Stopped unregistered Codex Mosi TTS instance(s): $($duplicatePids -join ', ')."
+}
+if ($registeredPid -gt 0) {
+    Write-Output "Codex Mosi TTS is already running (PID $registeredPid)."
+    exit 0
 }
 
 $nodePath = (Get-Command node.exe -ErrorAction Stop).Source

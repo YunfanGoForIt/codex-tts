@@ -1,6 +1,6 @@
 {
   "name": "codex-mosi-tts",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "type": "module",
   "description": "A local Windows and macOS voice companion that reads Codex progress and final answers aloud with Mosi TTS.",
   "license": "MIT",

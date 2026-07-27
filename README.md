@@ -139,6 +139,8 @@ npm run stop
 npm run start:background
 ```
 
+Windows 后台启动会保留 PID 文件中登记的唯一实例，并自动停止同一项目遗留的旧实例；即使旧版本升级前没有登记 PID，也不会继续与新版同时播报。直接运行 `npm start` 时，跨平台运行锁会拒绝第二个实例。
+
 也可以在 `.env` 中设置。`TTS_PHASES` 的优先级最高：
 
 ```dotenv
@@ -315,6 +317,7 @@ npm run check
 - `Mosi API key is missing`：确认已将 `.env.example` 复制为 `.env` 并填入 Key。
 - 找不到 ready 音色：访问 [Mossland 音色库](https://studio.mosi.cn/voice/library)，再设置 `MOSI_VOICE_ID`。
 - 摘要显示 `local_fallback`：检查 `STEPFUN_API_KEY` 或 `STEPFUN_SECRET_FILE`；程序仍会用本地摘要继续播报。
+- 一条消息先摘要、后全文播报：通常是升级前的旧进程仍在监听。运行 `npm run stop` 后再运行 `npm run start:background`；Windows 脚本会停止该项目的全部 bridge 实例并只启动一个。
 - 能合成但没有声音：检查系统默认输出设备，并运行 `npm run speak` 单独测试播放。
 - Windows 音乐没有暂停：确认应用能出现在系统媒体控制面板中。
 - macOS Music/Spotify 没有暂停：在“系统设置 → 隐私与安全性 → 自动化”中允许 Terminal 或 Node 控制对应应用。
