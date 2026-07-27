@@ -4,5 +4,10 @@
   "playbackGainDb": 4,
   "playbackRate": 1.0,
   "speakCommentary": false,
-  "speakFinalAnswer": true
+  "speakFinalAnswer": true,
+  "summarizeFinalAnswer": true,
+  "finalSummaryMinChars": 100,
+  "finalSummaryMaxChars": 150,
+  "stepfunSecretFile": "",
+  "stepfunModel": "step-3.7-flash"
 }

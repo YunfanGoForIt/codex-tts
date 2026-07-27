@@ -2,9 +2,10 @@ import { chunkSpeechText, toSpeechText } from './text.js';
 import { inspectWav } from './wav.js';
 
 export class SpeechQueue {
-  constructor({ client, player, config, logger }) {
+  constructor({ client, player, summarizer, config, logger }) {
     this.client = client;
     this.player = player;
+    this.summarizer = summarizer;
     this.config = config;
     this.logger = logger;
     this.queue = [];
@@ -16,10 +17,8 @@ export class SpeechQueue {
     const clean = toSpeechText(message);
     if (!clean) return false;
 
-    const prefix = phase === 'final_answer' ? this.config.finalPrefix : this.config.commentaryPrefix;
-    const chunks = chunkSpeechText(`${prefix || ''}${clean}`, this.config.maxCharsPerRequest);
-    this.queue.push({ phase, chunks, sessionId, timestamp, enqueuedAt: Date.now() });
-    this.logger.info('speech_queued', { phase, chunks: chunks.length, chars: clean.length, pending: this.queue.length });
+    this.queue.push({ phase, clean, sessionId, timestamp, enqueuedAt: Date.now() });
+    this.logger.info('speech_queued', { phase, sourceChars: clean.length, pending: this.queue.length });
     void this.pump();
     return true;
   }
@@ -35,15 +34,33 @@ export class SpeechQueue {
           while (this.queue.length) {
             const item = this.queue.shift();
             try {
+              let speechText = item.clean;
+              if (item.phase === 'final_answer' && this.summarizer) {
+                const summaryStartedAt = Date.now();
+                const summary = await this.summarizer.summarize(speechText);
+                speechText = summary.text;
+                this.logger.info('final_summary_ready', {
+                  provider: summary.provider,
+                  model: summary.model || '',
+                  sourceChars: summary.sourceChars,
+                  summaryChars: speechText.length,
+                  summaryMs: Date.now() - summaryStartedAt,
+                });
+              }
+              const prefix = item.phase === 'final_answer' ? this.config.finalPrefix : this.config.commentaryPrefix;
+              const chunks = chunkSpeechText(`${prefix || ''}${speechText}`, this.config.maxCharsPerRequest);
+              if (chunks.length === 0) continue;
               const eventMs = Date.parse(item.timestamp || '');
               this.logger.info('speech_started', {
                 phase: item.phase,
+                chars: speechText.length,
+                chunks: chunks.length,
                 queueWaitMs: Date.now() - item.enqueuedAt,
                 eventAgeMs: Number.isFinite(eventMs) ? Math.max(0, Date.now() - eventMs) : 0,
               });
-              for (let index = 0; index < item.chunks.length; index += 1) {
-                const chunk = item.chunks[index];
-                this.logger.info('speech_synthesizing', { phase: item.phase, chunk: index + 1, chunks: item.chunks.length, chars: chunk.length });
+              for (let index = 0; index < chunks.length; index += 1) {
+                const chunk = chunks[index];
+                this.logger.info('speech_synthesizing', { phase: item.phase, chunk: index + 1, chunks: chunks.length, chars: chunk.length });
                 const synthesisStartedAt = Date.now();
                 const audio = await this.client.synthesize(chunk);
                 const synthesisMs = Date.now() - synthesisStartedAt;
@@ -57,14 +74,14 @@ export class SpeechQueue {
                 this.logger.info('speech_chunk_played', {
                   phase: item.phase,
                   chunk: index + 1,
-                  chunks: item.chunks.length,
+                  chunks: chunks.length,
                   synthesisMs,
                   playbackMs: Date.now() - playbackStartedAt,
                   audioDurationMs: wav.durationMs || 0,
                   audioFormat: wav.audioFormat || 0,
                 });
               }
-              this.logger.info('speech_played', { phase: item.phase, chunks: item.chunks.length });
+              this.logger.info('speech_played', { phase: item.phase, chunks: chunks.length });
             } catch (error) {
               this.logger.error('speech_failed', {
                 phase: item.phase,

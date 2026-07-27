@@ -1,6 +1,6 @@
 {
   "name": "codex-mosi-tts",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "type": "module",
   "description": "A local Windows and macOS voice companion that reads Codex progress and final answers aloud with Mosi TTS.",
   "license": "MIT",
@@ -32,8 +32,9 @@
     "voices": "node src/cli.js voices",
     "samples": "node scripts/generate-voice-samples.js",
     "speak": "node src/cli.js speak",
+    "summarize": "node src/cli.js summarize",
     "test": "node --test",
-    "check": "node --check src/cli.js && node --check src/media-controller.js && node --check src/service-manager.js && node --check scripts/media-interrupt-macos.js && node --check scripts/service.js && node --check scripts/generate-voice-samples.js && node --test",
+    "check": "node --check src/cli.js && node --check src/stepfun-client.js && node --check src/final-summarizer.js && node --check src/media-controller.js && node --check src/service-manager.js && node --check scripts/media-interrupt-macos.js && node --check scripts/service.js && node --check scripts/generate-voice-samples.js && node --test",
     "start:background": "node scripts/service.js start",
     "stop": "node scripts/service.js stop",
     "install:autostart": "node scripts/service.js install",

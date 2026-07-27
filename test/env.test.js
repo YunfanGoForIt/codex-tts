@@ -3,12 +3,17 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { loadConfig, parseDotEnv } from '../src/env.js';
+import { loadConfig, parseDotEnv, parseStepfunApiKey } from '../src/env.js';
 
 test('parseDotEnv supports the existing hyphenated key', () => {
   const parsed = parseDotEnv('MOSI-API-KEY=secret-value\nMOSI_VOICE_ID="voice-1"\n');
   assert.equal(parsed['MOSI-API-KEY'], 'secret-value');
   assert.equal(parsed.MOSI_VOICE_ID, 'voice-1');
+});
+
+test('parseStepfunApiKey reads the local Step Plan secret format', () => {
+  assert.equal(parseStepfunApiKey('StepPlan-api-key=step-test-secret\n'), 'step-test-secret');
+  assert.equal(parseStepfunApiKey('STEPFUN_API_KEY=step-env-secret\n'), 'step-env-secret');
 });
 
 test('local phase switches can select final-answer-only playback', async (t) => {
@@ -58,4 +63,29 @@ test('cross-platform defaults select the native player and macOS media apps', as
   assert.equal(config.player, 'auto');
   assert.equal(config.afplayCommand, '/usr/bin/afplay');
   assert.deepEqual(config.macosMediaApps, ['com.apple.Music', 'com.spotify.client']);
+  assert.equal(config.summarizeFinalAnswer, true);
+  assert.equal(config.finalSummaryMinChars, 100);
+  assert.equal(config.finalSummaryMaxChars, 150);
+});
+
+test('StepFun key can stay in an external ignored secret file', async (t) => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'codex-tts-stepfun-env-'));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  const envFile = path.join(root, '.env');
+  const configFile = path.join(root, 'tts.config.json');
+  const secretFile = path.join(root, 'StepfunAI.txt');
+  await fs.writeFile(envFile, 'MOSI_API_KEY=test-key\n');
+  await fs.writeFile(secretFile, 'StepPlan-api-key=external-secret\n');
+  await fs.writeFile(configFile, JSON.stringify({
+    stepfunSecretFile: secretFile,
+    summarizeFinalAnswer: true,
+    finalSummaryMinChars: 110,
+    finalSummaryMaxChars: 140,
+  }));
+
+  const config = await loadConfig({ envFile, configFile, processEnv: {} });
+  assert.equal(config.stepfunApiKey, 'external-secret');
+  assert.equal(config.stepfunSecretFile, secretFile);
+  assert.equal(config.finalSummaryMinChars, 110);
+  assert.equal(config.finalSummaryMaxChars, 140);
 });

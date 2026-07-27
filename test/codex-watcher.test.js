@@ -45,8 +45,9 @@ test('watcher reads only new visible root-thread commentary and final messages',
 
   await fs.appendFile(existing,
     line('event_msg', { type: 'agent_message', phase: 'commentary', message: '新进度' })
-      + line('response_item', { type: 'message', role: 'assistant', phase: 'commentary', content: [{ type: 'output_text', text: '新进度' }] })
-      + line('event_msg', { type: 'agent_message', phase: 'final_answer', message: '新总结' }),
+      + line('response_item', { type: 'message', role: 'assistant', phase: 'commentary', content: [{ type: 'output_text', text: '新进度\n<oai-mem-citation>隐藏附加内容</oai-mem-citation>' }] })
+      + line('event_msg', { type: 'agent_message', phase: 'final_answer', message: '新总结' })
+      + line('response_item', { type: 'message', role: 'assistant', phase: 'final_answer', content: [{ type: 'output_text', text: '新总结\n::code-comment{title="隐藏指令"}' }] }),
   );
   await watcher.pollAll();
 

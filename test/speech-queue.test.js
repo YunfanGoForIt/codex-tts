@@ -142,3 +142,33 @@ test('a synthesis failure does not pause media before the next playable item', a
   assert.equal(playCount, 1);
   assert.equal(resumeCount, 1);
 });
+
+test('final answers are summarized once before synthesis', async () => {
+  const synthesized = [];
+  let summaryCalls = 0;
+  const queue = new SpeechQueue({
+    client: { async synthesize(text) { synthesized.push(text); return pcmWav(); } },
+    summarizer: {
+      async summarize(source) {
+        summaryCalls += 1;
+        assert.ok(source.length > 150);
+        return { text: '压缩后的完成摘要。'.repeat(8), provider: 'stepfun', model: 'step-3.7-flash', sourceChars: source.length };
+      },
+    },
+    player: {
+      async pauseOtherMedia() { return {}; },
+      async play() {},
+      async resumeOtherMedia() {},
+    },
+    config: queueConfig(),
+    logger: silentLogger,
+  });
+
+  queue.enqueue({ phase: 'final_answer', message: '很长的原始完成消息。'.repeat(30) });
+  await queue.onIdle();
+
+  assert.equal(summaryCalls, 1);
+  assert.equal(synthesized.length, 1);
+  assert.ok(synthesized[0].length <= 200);
+  assert.doesNotMatch(synthesized[0], /很长的原始完成消息/);
+});

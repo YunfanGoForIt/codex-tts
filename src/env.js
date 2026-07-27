@@ -33,6 +33,13 @@ export function parseDotEnv(source) {
   return values;
 }
 
+export function parseStepfunApiKey(source) {
+  const content = String(source ?? '');
+  const match = content.match(/StepPlan-api-key\s*=\s*([^\s]+)/i)
+    || content.match(/(?:STEPFUN_API_KEY|api[-_ ]?key)\s*[:=]\s*([^\s]+)/i);
+  return match?.[1]?.trim() || '';
+}
+
 function boolValue(value, fallback) {
   if (value === undefined || value === '') return fallback;
   return !['0', 'false', 'no', 'off'].includes(String(value).toLowerCase());
@@ -98,6 +105,30 @@ export async function loadConfig({
       .map((source) => source.trim())
       .filter(Boolean),
   );
+  const stepfunSecretFileValue = env.STEPFUN_SECRET_FILE || localSettings.stepfunSecretFile || '';
+  const stepfunSecretFile = stepfunSecretFileValue ? path.resolve(stepfunSecretFileValue) : '';
+  let stepfunApiKey = String(env.STEPFUN_API_KEY || '').trim();
+  if (!stepfunApiKey && stepfunSecretFile) {
+    try {
+      stepfunApiKey = parseStepfunApiKey(await fs.readFile(stepfunSecretFile, 'utf8'));
+    } catch (error) {
+      if (error.code === 'ENOENT') throw new Error(`StepFun secret file does not exist: ${stepfunSecretFile}`);
+      throw error;
+    }
+    if (!stepfunApiKey) throw new Error(`StepFun API key was not found in ${stepfunSecretFile}`);
+  }
+  const finalSummaryMinChars = intValue(
+    env.TTS_FINAL_SUMMARY_MIN_CHARS ?? localSettings.finalSummaryMinChars,
+    100,
+    50,
+    500,
+  );
+  const finalSummaryMaxChars = intValue(
+    env.TTS_FINAL_SUMMARY_MAX_CHARS ?? localSettings.finalSummaryMaxChars,
+    150,
+    finalSummaryMinChars,
+    1000,
+  );
 
   return {
     apiKey: env.MOSI_API_KEY || env['MOSI-API-KEY'] || env.MOSS_API_KEY || '',
@@ -111,6 +142,18 @@ export async function loadConfig({
     threadSources,
     commentaryPrefix: env.TTS_COMMENTARY_PREFIX ?? '进度更新。',
     finalPrefix: env.TTS_FINAL_PREFIX ?? '任务完成。',
+    summarizeFinalAnswer: boolValue(
+      env.TTS_SUMMARIZE_FINAL ?? localSettings.summarizeFinalAnswer,
+      true,
+    ),
+    finalSummaryMinChars,
+    finalSummaryMaxChars,
+    stepfunApiKey,
+    stepfunSecretFile,
+    stepfunApiBaseUrl: (env.STEPFUN_API_BASE || 'https://api.stepfun.com/step_plan/v1').replace(/\/+$/, ''),
+    stepfunModel: env.STEPFUN_CHAT_MODEL || localSettings.stepfunModel || 'step-3.7-flash',
+    stepfunTimeoutMs: intValue(env.STEPFUN_TIMEOUT_MS, 60_000, 5_000, 180_000),
+    stepfunRetryLimit: intValue(env.STEPFUN_RETRY_LIMIT, 1, 0, 3),
     maxCharsPerRequest: intValue(env.TTS_MAX_CHARS_PER_REQUEST, 500, 200, 5000),
     requestTimeoutMs: intValue(env.MOSI_REQUEST_TIMEOUT_MS, 180_000, 5_000, 600_000),
     retryLimit: intValue(env.MOSI_RETRY_LIMIT, 3, 0, 8),
@@ -150,11 +193,15 @@ export function assertConfig(config) {
     throw new Error('TTS_PLAYER must be auto, python, powershell, afplay, or none.');
   }
   if (!config.model.trim()) throw new Error('MOSI_MODEL must not be empty.');
+  if (!config.stepfunModel.trim()) throw new Error('STEPFUN_CHAT_MODEL must not be empty.');
   let apiUrl;
+  let stepfunUrl;
   try {
     apiUrl = new URL(config.apiBaseUrl);
+    stepfunUrl = new URL(config.stepfunApiBaseUrl);
   } catch {
-    throw new Error('MOSI_API_BASE_URL must be a valid URL.');
+    throw new Error('MOSI_API_BASE_URL and STEPFUN_API_BASE must be valid URLs.');
   }
   if (apiUrl.protocol !== 'https:') throw new Error('MOSI_API_BASE_URL must use HTTPS.');
+  if (stepfunUrl.protocol !== 'https:') throw new Error('STEPFUN_API_BASE must use HTTPS.');
 }

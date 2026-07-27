@@ -23,6 +23,8 @@
 长时间和 AI 协作时，人不应该一直盯着窗口确认任务有没有进展。Codex Voice Companion 把重要消息主动念出来，让你可以继续写作、思考或听音乐：
 
 - 可选择朗读阶段性进度、最终完成消息，或两者都读。
+- 同一条 Codex 消息即使同时出现为两种 JSONL 记录，也只会播报一次。
+- 超过 150 字的完成消息可先由 StepFun 压缩成 100～150 字的口语摘要。
 - Windows 可暂停系统媒体会话；macOS 可暂停 Apple Music、Spotify 等支持脚本控制的应用。
 - 支持音色、音量增益和 `0.5×`～`2.0×` 本地播放速度。
 - 登录 Windows 或 macOS 后自动启动，无需管理员权限。
@@ -33,10 +35,11 @@
 flowchart LR
     A["Codex 可见消息"] --> B["本地只读监听"]
     B --> C["清理 Markdown 与敏感文本"]
-    C --> D["Mosi TTS 合成"]
-    D --> E["暂停其他媒体"]
-    E --> F["系统原生播放器播报"]
-    F --> G["恢复原媒体"]
+    C --> D["StepFun 压缩长完成消息"]
+    D --> E["Mosi TTS 合成"]
+    E --> F["暂停支持的媒体"]
+    F --> G["系统原生播放器播报"]
+    G --> H["恢复原媒体"]
 ```
 
 ## 运行要求
@@ -45,6 +48,7 @@ flowchart LR
 - Node.js 20 或更高版本
 - Codex Desktop 或 Codex CLI，并存在 Codex session 目录
 - 可用的 [Mosi Platform](https://platform.mosi.cn/) API Key 与 ready 状态音色
+- 可选的 StepFun Step Plan API Key；未配置时使用本地摘要降级
 
 项目没有第三方 npm 依赖，克隆后即可运行。
 
@@ -145,6 +149,34 @@ TTS_PHASES=final_answer
 # TTS_PHASES=commentary,final_answer
 ```
 
+## 将完成消息压缩为 100～150 字
+
+默认开启最终消息压缩。超过 150 字时，程序会先调用 StepFun 文字模型，只保留任务结果、关键改动、验证状态和必要限制，再交给 Mosi 合成；短消息不会被扩写。
+
+可以把 Key 直接放在 `.env`：
+
+```dotenv
+STEPFUN_API_KEY=your_stepfun_api_key
+STEPFUN_CHAT_MODEL=step-3.7-flash
+TTS_SUMMARIZE_FINAL=true
+TTS_FINAL_SUMMARY_MIN_CHARS=100
+TTS_FINAL_SUMMARY_MAX_CHARS=150
+```
+
+也可以让程序读取另一个本地密钥文件，避免复制 Key：
+
+```dotenv
+STEPFUN_SECRET_FILE=C:\path\to\StepfunAI.txt
+```
+
+密钥文件支持 `StepPlan-api-key=...` 或 `STEPFUN_API_KEY=...`。StepFun 超时、限流、返回异常或没有配置 Key 时，会自动改用本地截取式摘要，并继续保证不超过 150 字，不会恢复朗读整篇长消息。
+
+单独测试压缩链路：
+
+```bash
+npm run summarize -- "这里放一段较长的任务完成消息"
+```
+
 ## 音色、语速与音量
 
 列出账户可用音色：
@@ -215,6 +247,12 @@ npm run samples -- ./my-voices.json ./voice-samples/my-comparison
 | `TTS_SPEAK_FINAL_ANSWER` | `true` | 是否朗读最终完成消息 |
 | `TTS_PHASES` | 未设置 | 直接指定 `commentary`、`final_answer` 或两者 |
 | `TTS_THREAD_SOURCES` | `user,automation` | 监听普通任务和 Codex 自动化任务 |
+| `TTS_SUMMARIZE_FINAL` | `true` | 是否压缩超过上限的最终消息 |
+| `TTS_FINAL_SUMMARY_MIN_CHARS` | `100` | 长完成消息的目标最短字数 |
+| `TTS_FINAL_SUMMARY_MAX_CHARS` | `150` | 最终播报正文的最大字数 |
+| `STEPFUN_API_KEY` | 无 | StepFun API Key；也可改用本地密钥文件 |
+| `STEPFUN_SECRET_FILE` | 无 | 包含 StepFun Key 的本地文件路径 |
+| `STEPFUN_CHAT_MODEL` | `step-3.7-flash` | 完成消息压缩模型 |
 | `TTS_MAX_CHARS_PER_REQUEST` | `500` | 长消息分段长度 |
 | `TTS_PAUSE_OTHER_MEDIA` | `true` | 播报时暂停其他媒体 |
 | `TTS_MEDIA_PAUSE_MAX_MS` | `900000` | 异常情况下恢复媒体的保护时间 |
@@ -233,6 +271,8 @@ npm run samples -- ./my-voices.json ./voice-samples/my-comparison
 - 日志只记录消息类型、字数、耗时和错误代码，不记录消息原文或会话 ID。
 - Codex 会话文件始终留在本机，本项目以只读方式监听它们。
 - 为完成语音合成，经过清理的可见消息文本会发送到 Mosi API。
+- 开启 AI 压缩并配置 StepFun Key 后，较长的最终消息会先发送到 StepFun；短消息和阶段性消息不会发送给 StepFun。
+- StepFun Key 可从另一个本地文件动态读取；Key 和文件内容不会进入日志。
 - 临时 WAV 位于系统临时目录下的 `codex-mosi-tts`，播放后删除；崩溃遗留文件会在下次启动时清理。
 - `.env`、`tts.config.json`、`.runtime/`、`voice-samples/` 和常见音频文件默认不会提交到 Git。
 
@@ -274,6 +314,7 @@ npm run check
 
 - `Mosi API key is missing`：确认已将 `.env.example` 复制为 `.env` 并填入 Key。
 - 找不到 ready 音色：访问 [Mossland 音色库](https://studio.mosi.cn/voice/library)，再设置 `MOSI_VOICE_ID`。
+- 摘要显示 `local_fallback`：检查 `STEPFUN_API_KEY` 或 `STEPFUN_SECRET_FILE`；程序仍会用本地摘要继续播报。
 - 能合成但没有声音：检查系统默认输出设备，并运行 `npm run speak` 单独测试播放。
 - Windows 音乐没有暂停：确认应用能出现在系统媒体控制面板中。
 - macOS Music/Spotify 没有暂停：在“系统设置 → 隐私与安全性 → 自动化”中允许 Terminal 或 Node 控制对应应用。
@@ -293,13 +334,15 @@ codex-tts/
 └─ README.md
 ```
 
-## Mosi 参考
+## API 参考
 
 - [平台概览](https://platform.mosi.cn/docs/getting-started/overview)
 - [快速开始](https://platform.mosi.cn/docs/guides/quickstart)
 - [语音合成接口](https://platform.mosi.cn/docs/reference/speech)
 - [音色列表](https://platform.mosi.cn/docs/reference/voices-list)
 - [错误与限制](https://platform.mosi.cn/docs/errors-and-limits/limits)
+- [StepFun Chat Completion](https://platform.stepfun.com/docs/zh/api-reference/chat/chat-completion-create)
+- [Step Plan 快速开始](https://platform.stepfun.com/docs/zh/step-plan/quick-start)
 
 ## License
 

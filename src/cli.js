@@ -4,6 +4,8 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { loadConfig, assertConfig } from './env.js';
 import { createLogger } from './logger.js';
 import { MosiClient } from './mosi-client.js';
+import { StepfunClient } from './stepfun-client.js';
+import { FinalSummarizer } from './final-summarizer.js';
 import { AudioPlayer } from './player.js';
 import { SpeechQueue } from './speech-queue.js';
 import { CodexWatcher } from './codex-watcher.js';
@@ -15,12 +17,14 @@ async function build() {
   assertConfig(config);
   const logger = createLogger(config.logLevel);
   const client = new MosiClient(config, { logger });
+  const stepfunClient = new StepfunClient(config, { logger });
+  const summarizer = new FinalSummarizer(config, { client: stepfunClient, logger });
   const player = new AudioPlayer(config, { logger });
-  return { config, logger, client, player };
+  return { config, logger, client, stepfunClient, summarizer, player };
 }
 
 async function startBridge() {
-  const { config, logger, client, player } = await build();
+  const { config, logger, client, stepfunClient, summarizer, player } = await build();
   const lock = await acquireRuntimeLock(config.runtimeDir);
   let watcher;
   let queue;
@@ -28,7 +32,7 @@ async function startBridge() {
     const voice = await client.resolveVoice();
     const playback = await player.check();
     await player.cleanupStaleAudio();
-    queue = new SpeechQueue({ client, player, config, logger });
+    queue = new SpeechQueue({ client, player, summarizer, config, logger });
     watcher = new CodexWatcher({
       sessionsDir: config.sessionsDir,
       phases: config.phases,
@@ -45,6 +49,9 @@ async function startBridge() {
       pauseOtherMedia: config.pauseOtherMedia,
       playbackGainDb: config.playbackGainDb,
       playbackRate: config.playbackRate,
+      summarizeFinalAnswer: config.summarizeFinalAnswer,
+      finalSummaryRange: [config.finalSummaryMinChars, config.finalSummaryMaxChars],
+      stepfunConfigured: Boolean(config.stepfunApiKey),
     });
     logger.info('bridge_ready', {
       pid: process.pid,
@@ -56,6 +63,10 @@ async function startBridge() {
       pauseOtherMedia: config.pauseOtherMedia,
       playbackGainDb: config.playbackGainDb,
       playbackRate: config.playbackRate,
+      summarizeFinalAnswer: config.summarizeFinalAnswer,
+      finalSummaryRange: [config.finalSummaryMinChars, config.finalSummaryMaxChars],
+      stepfunConfigured: Boolean(config.stepfunApiKey),
+      stepfunModel: config.stepfunModel,
     });
   } catch (error) {
     await watcher?.stop();
@@ -67,6 +78,7 @@ async function startBridge() {
   const shutdown = async (signal) => {
     if (shuttingDown) {
       client.stop();
+      stepfunClient.stop();
       player.stop();
       await lock.release().catch(() => {});
       process.exit(130);
@@ -75,6 +87,7 @@ async function startBridge() {
     logger.info('bridge_stopping', { signal });
     await watcher?.stop();
     client.stop();
+    stepfunClient.stop();
     player.stop();
     await Promise.race([queue?.onIdle() || Promise.resolve(), delay(3_000)]);
     await lock.release();
@@ -115,6 +128,13 @@ async function doctor() {
     pauseOtherMedia: config.pauseOtherMedia,
     playbackGainDb: config.playbackGainDb,
     playbackRate: config.playbackRate,
+    finalSummary: {
+      enabled: config.summarizeFinalAnswer,
+      minChars: config.finalSummaryMinChars,
+      maxChars: config.finalSummaryMaxChars,
+      provider: config.stepfunApiKey ? 'stepfun' : 'local_fallback',
+      model: config.stepfunApiKey ? config.stepfunModel : '',
+    },
   }, null, 2));
   if (!ok) process.exitCode = 1;
 }
@@ -149,12 +169,32 @@ async function speak(args) {
   }));
 }
 
+async function summarize(args) {
+  const { summarizer, stepfunClient } = await build();
+  const text = args.join(' ').trim()
+    || '任务已经完成。实现了重复播报修复、最终消息压缩、配置与测试，并验证服务可以在异常时安全降级。';
+  try {
+    const result = await summarizer.summarize(text);
+    console.log(JSON.stringify({
+      ok: true,
+      provider: result.provider,
+      model: result.model,
+      sourceChars: result.sourceChars,
+      summaryChars: result.text.length,
+      summary: result.text,
+    }, null, 2));
+  } finally {
+    stepfunClient.stop();
+  }
+}
+
 async function main() {
   const [command = 'start', ...args] = process.argv.slice(2);
   if (command === 'start') await startBridge();
   else if (command === 'doctor') await doctor();
   else if (command === 'voices') await listVoices();
   else if (command === 'speak') await speak(args);
+  else if (command === 'summarize') await summarize(args);
   else throw new Error(`Unknown command: ${command}`);
 }
 

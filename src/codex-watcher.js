@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
 import { StringDecoder } from 'node:string_decoder';
+import { toSpeechText } from './text.js';
 
 async function walkJsonl(root) {
   const files = [];
@@ -277,7 +278,13 @@ export class CodexWatcher {
     const eventMs = Date.parse(event.timestamp || '');
     if (Number.isFinite(eventMs) && eventMs < this.startedAtMs - this.historyGraceMs) return;
 
-    const dedupeKey = `${tracker.sessionId}\u0000${phase}\u0000${message}`;
+    // Codex commonly writes the same visible response twice: first as an
+    // event_msg and then as a response_item that may contain extra directives
+    // or citation payloads. Deduplicate what would actually be spoken instead
+    // of comparing the raw records byte-for-byte.
+    const speechText = toSpeechText(message);
+    if (!speechText) return;
+    const dedupeKey = `${tracker.sessionId}\u0000${phase}\u0000${speechText}`;
     const previous = this.seen.get(dedupeKey);
     const receivedAt = Date.now();
     if (previous && receivedAt - previous < this.dedupeWindowMs) return;
