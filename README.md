@@ -25,6 +25,7 @@
 
 - 可选择朗读阶段性进度、最终完成消息，或两者都读。
 - 同一条 Codex 消息即使同时出现为两种 JSONL 记录，也只会播报一次。
+- Fork 新任务时会跳过从父任务复制的历史，只朗读 fork 后新增的消息。
 - 超过 150 字的完成消息可先由 StepFun 压缩成 100～150 字的口语摘要。
 - StepFun 与 Mosi 两条 TTS 链路可通过一个配置项切换，未启用的链路不会被调用。
 - Windows 可暂停系统媒体会话；macOS 可暂停 Apple Music、Spotify 等支持脚本控制的应用。
@@ -356,6 +357,7 @@ npm run check
 - 找不到 ready 音色：访问 [Mossland 音色库](https://studio.mosi.cn/voice/library)，再设置 `MOSI_VOICE_ID`。
 - 摘要显示 `local_fallback`：检查 `STEPFUN_API_KEY` 或 `STEPFUN_SECRET_FILE`；程序仍会用本地摘要继续播报。
 - 一条消息先摘要、后全文播报：通常是升级前的旧进程仍在监听。运行 `npm run stop` 后再运行 `npm run start:background`；Windows 脚本会停止该项目的全部 bridge 实例并只启动一个。
+- Fork 后从头重播父任务历史：请更新到 `0.4.1` 或更高版本，并重启后台服务。
 - 能合成但没有声音：检查系统默认输出设备，并运行 `npm run speak` 单独测试播放。
 - Windows 音乐没有暂停：确认应用能出现在系统媒体控制面板中。
 - macOS Music/Spotify 没有暂停：在“系统设置 → 隐私与安全性 → 自动化”中允许 Terminal 或 Node 控制对应应用。

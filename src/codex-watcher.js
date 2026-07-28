@@ -36,6 +36,7 @@ export class CodexWatcher {
     threadSources = new Set(['user', 'automation']),
     pollIntervalMs = 600,
     rescanIntervalMs = 3000,
+    forkSettleMs = 1800,
     logger,
     onMessage,
   }) {
@@ -44,6 +45,7 @@ export class CodexWatcher {
     this.threadSources = threadSources;
     this.pollIntervalMs = pollIntervalMs;
     this.rescanIntervalMs = rescanIntervalMs;
+    this.forkSettleMs = forkSettleMs;
     this.logger = logger;
     this.onMessage = onMessage;
     this.trackers = new Map();
@@ -115,6 +117,10 @@ export class CodexWatcher {
       classification: 'pending',
       sessionId: '',
       sessionMetaSeen: false,
+      skipForkHistory: !startAtEnd,
+      forkedFromId: '',
+      forkLastGrowthAt: 0,
+      forkSkippedBytes: 0,
       reading: false,
       rerun: false,
     };
@@ -187,6 +193,10 @@ export class CodexWatcher {
     try {
       do {
         tracker.rerun = false;
+        if (tracker.classification === 'fork_history') {
+          await this.settleForkHistory(tracker);
+          continue;
+        }
         let stat;
         try {
           stat = await fsp.stat(tracker.file);
@@ -201,6 +211,9 @@ export class CodexWatcher {
           tracker.classification = 'pending';
           tracker.sessionId = '';
           tracker.sessionMetaSeen = false;
+          tracker.forkedFromId = '';
+          tracker.forkLastGrowthAt = 0;
+          tracker.forkSkippedBytes = 0;
         }
         if (stat.size === tracker.position) continue;
 
@@ -220,12 +233,57 @@ export class CodexWatcher {
         } finally {
           await handle.close();
         }
+        if (tracker.classification === 'fork_history') {
+          tracker.forkSkippedBytes = Math.max(tracker.forkSkippedBytes, tracker.position);
+          tracker.forkLastGrowthAt = Date.now();
+        }
       } while (tracker.rerun);
     } catch (error) {
       this.logger.warn('session_read_failed', { reason: error.code || error.name });
     } finally {
       tracker.reading = false;
     }
+  }
+
+  async settleForkHistory(tracker) {
+    let stat;
+    try {
+      stat = await fsp.stat(tracker.file);
+    } catch (error) {
+      if (error.code === 'ENOENT') return;
+      throw error;
+    }
+
+    const now = Date.now();
+    const quietForMs = now - tracker.forkLastGrowthAt;
+    if (stat.size > tracker.position) {
+      if (quietForMs >= this.forkSettleMs) {
+        // The inherited snapshot was already quiet before this append, so the
+        // newly appended bytes belong to the live fork and must be processed.
+        this.finishForkHistory(tracker);
+        tracker.rerun = true;
+        return;
+      }
+
+      tracker.forkSkippedBytes += stat.size - tracker.position;
+      tracker.position = stat.size;
+      tracker.pending = '';
+      tracker.decoder = newDecoder();
+      tracker.forkLastGrowthAt = now;
+      return;
+    }
+
+    if (quietForMs >= this.forkSettleMs) this.finishForkHistory(tracker);
+  }
+
+  finishForkHistory(tracker) {
+    tracker.classification = 'root';
+    tracker.pending = '';
+    tracker.decoder = newDecoder();
+    this.logger.info('fork_history_skipped', {
+      sessionId: tracker.sessionId,
+      skippedBytes: tracker.forkSkippedBytes,
+    });
   }
 
   processLine(tracker, line) {
@@ -247,7 +305,20 @@ export class CodexWatcher {
       tracker.sessionMetaSeen = true;
       tracker.sessionId = event.payload?.session_id || event.payload?.id || '';
       const source = event.payload?.thread_source;
-      tracker.classification = this.threadSources.has(source) ? 'root' : 'ignored';
+      tracker.forkedFromId = event.payload?.forked_from_id || '';
+      if (!this.threadSources.has(source)) {
+        tracker.classification = 'ignored';
+      } else if (tracker.skipForkHistory && tracker.forkedFromId) {
+        // A user-visible fork is written as a new file containing a rewritten
+        // copy of its parent's full history. Those copied records receive fresh
+        // timestamps, so timestamp-based history filtering cannot distinguish
+        // them from live messages. Absorb the initial file growth instead.
+        tracker.classification = 'fork_history';
+        tracker.forkLastGrowthAt = Date.now();
+        tracker.forkSkippedBytes = tracker.position;
+      } else {
+        tracker.classification = 'root';
+      }
       return;
     }
     if (tracker.classification !== 'root') return;

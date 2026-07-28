@@ -105,6 +105,59 @@ test('watcher permanently ignores forked subagent files with copied root metadat
   assert.equal(tracker.sessionId, 'subagent-1');
 });
 
+test('watcher skips a user fork snapshot and reads only messages appended after it settles', async (t) => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'codex-tts-user-fork-'));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  const received = [];
+  const watcher = new CodexWatcher({
+    sessionsDir: root,
+    phases: new Set(['commentary', 'final_answer']),
+    pollIntervalMs: 60_000,
+    rescanIntervalMs: 60_000,
+    forkSettleMs: 40,
+    logger: silentLogger,
+    onMessage: ({ message }) => received.push(message),
+  });
+  await watcher.start();
+  t.after(() => watcher.stop());
+
+  // Keep the timing deterministic: this test drives discovery and polling
+  // directly instead of depending on platform-specific fs.watch scheduling.
+  watcher.watcher?.close();
+  watcher.watcher = null;
+  clearInterval(watcher.pollTimer);
+  clearInterval(watcher.rescanTimer);
+
+  const fork = path.join(root, 'user-fork.jsonl');
+  await fs.writeFile(fork,
+    line('session_meta', {
+      id: 'fork-1',
+      thread_source: 'user',
+      forked_from_id: 'root-1',
+    })
+      + line('event_msg', { type: 'agent_message', phase: 'final_answer', message: '复制的旧总结一' }),
+  );
+  await watcher.addFile(fork, false);
+
+  await fs.appendFile(fork,
+    line('event_msg', { type: 'agent_message', phase: 'final_answer', message: '复制的旧总结二' }),
+  );
+  await watcher.pollAll();
+  assert.deepEqual(received, []);
+  assert.equal(watcher.trackers.get(fork)?.classification, 'fork_history');
+
+  // If the first append after the quiet boundary is a live answer, it must be
+  // read from the previous EOF rather than swallowed with the copied history.
+  await delay(60);
+  await fs.appendFile(fork,
+    line('event_msg', { type: 'agent_message', phase: 'final_answer', message: 'fork 后的新总结' }),
+  );
+  await watcher.pollAll();
+
+  assert.deepEqual(received, ['fork 后的新总结']);
+  assert.equal(watcher.trackers.get(fork)?.classification, 'root');
+});
+
 test('watcher includes automation roots, suppresses old rediscovered history, and deduplicates fallback records', async (t) => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'codex-tts-automation-'));
   t.after(() => fs.rm(root, { recursive: true, force: true }));
