@@ -34,6 +34,16 @@ export class SpeechQueue {
           while (this.queue.length) {
             const item = this.queue.shift();
             try {
+              const audioOutputAvailable = typeof this.player.hasAudioOutput !== 'function'
+                || await this.player.hasAudioOutput();
+              if (!audioOutputAvailable) {
+                this.logger.info('speech_skipped_no_audio_output', {
+                  phase: item.phase,
+                  sourceChars: item.clean.length,
+                  queueWaitMs: Date.now() - item.enqueuedAt,
+                });
+                continue;
+              }
               let speechText = item.clean;
               if (item.phase === 'final_answer' && this.summarizer) {
                 const summaryStartedAt = Date.now();
@@ -92,7 +102,7 @@ export class SpeechQueue {
             }
           }
         } finally {
-          await this.player.resumeOtherMedia(mediaHandle);
+          if (mediaPauseAttempted) await this.player.resumeOtherMedia(mediaHandle);
         }
         // enqueue() may run while media restoration is in flight. Re-check the
         // queue under the same pump before declaring it idle.

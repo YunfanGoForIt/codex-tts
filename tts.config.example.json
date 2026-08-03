@@ -4,6 +4,7 @@
   "voiceName": "",
   "playbackGainDb": 4,
   "playbackRate": 1.0,
+  "requireAudioOutput": true,
   "speakCommentary": false,
   "speakFinalAnswer": true,
   "summarizeFinalAnswer": true,

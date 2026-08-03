@@ -188,6 +188,12 @@ export async function loadConfig({
     rescanIntervalMs: intValue(env.TTS_RESCAN_INTERVAL_MS, 3_000, 500, 60_000),
     playbackEnabled: boolValue(env.TTS_PLAYBACK, true),
     player: (env.TTS_PLAYER || 'auto').toLowerCase(),
+    requireAudioOutput: boolValue(
+      env.TTS_REQUIRE_AUDIO_OUTPUT ?? localSettings.requireAudioOutput,
+      true,
+    ),
+    audioOutputCacheMs: intValue(env.TTS_AUDIO_OUTPUT_CACHE_MS, 2_000, 0, 60_000),
+    audioOutputCheckTimeoutMs: intValue(env.TTS_AUDIO_OUTPUT_CHECK_TIMEOUT_MS, 3_000, 500, 30_000),
     pythonCommand: env.TTS_PYTHON || 'python',
     afplayCommand: env.TTS_AFPLAY || '/usr/bin/afplay',
     pauseOtherMedia: boolValue(env.TTS_PAUSE_OTHER_MEDIA, true),

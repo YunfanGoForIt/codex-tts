@@ -143,6 +143,35 @@ test('a synthesis failure does not pause media before the next playable item', a
   assert.equal(resumeCount, 1);
 });
 
+test('no audio output skips summarization and synthesis entirely', async () => {
+  let outputChecks = 0;
+  let summaryCalls = 0;
+  let synthesisCalls = 0;
+  let playbackCalls = 0;
+  const events = [];
+  const queue = new SpeechQueue({
+    client: { async synthesize() { synthesisCalls += 1; return pcmWav(); } },
+    summarizer: { async summarize() { summaryCalls += 1; return { text: 'unused' }; } },
+    player: {
+      async hasAudioOutput() { outputChecks += 1; return false; },
+      async pauseOtherMedia() { playbackCalls += 1; return {}; },
+      async play() { playbackCalls += 1; },
+      async resumeOtherMedia() { playbackCalls += 1; },
+    },
+    config: queueConfig(),
+    logger: { ...silentLogger, info(event) { events.push(event); } },
+  });
+
+  queue.enqueue({ phase: 'final_answer', message: 'A long final answer that must never reach an API.' });
+  await queue.onIdle();
+
+  assert.equal(outputChecks, 1);
+  assert.equal(summaryCalls, 0);
+  assert.equal(synthesisCalls, 0);
+  assert.equal(playbackCalls, 0);
+  assert.ok(events.includes('speech_skipped_no_audio_output'));
+});
+
 test('final answers are summarized once before synthesis', async () => {
   const synthesized = [];
   let summaryCalls = 0;

@@ -5,6 +5,7 @@ import { randomUUID } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { applyPcmGainDb, normalizePcmWav } from './wav.js';
 import { MediaController } from './media-controller.js';
+import { AudioOutputDetector } from './audio-output-detector.js';
 
 function runProcess(command, args, { stdin, cwd, onStart, spawnImpl = spawn } = {}) {
   return new Promise((resolve, reject) => {
@@ -35,6 +36,7 @@ export class AudioPlayer {
     platform = process.platform,
     runProcessImpl = runProcess,
     mediaController,
+    audioOutputDetector,
   } = {}) {
     this.config = config;
     this.logger = logger;
@@ -46,6 +48,7 @@ export class AudioPlayer {
     this.tempAudioDir = path.join(os.tmpdir(), 'codex-mosi-tts');
     this.activeChildren = new Set();
     this.mediaController = mediaController || new MediaController(config, { logger, platform });
+    this.audioOutputDetector = audioOutputDetector || new AudioOutputDetector(config, { logger, platform });
   }
 
   async runTracked(command, args, options = {}) {
@@ -81,6 +84,11 @@ export class AudioPlayer {
 
   resumeOtherMedia(handle) {
     return this.mediaController.resume(handle);
+  }
+
+  async hasAudioOutput(options) {
+    if (!this.config.playbackEnabled || this.config.player === 'none') return false;
+    return this.audioOutputDetector.isAvailable(options);
   }
 
   async cleanupStaleAudio({ olderThanMs = 0 } = {}) {

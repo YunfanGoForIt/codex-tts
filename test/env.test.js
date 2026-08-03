@@ -61,6 +61,9 @@ test('cross-platform defaults select the native player and macOS media apps', as
 
   const config = await loadConfig({ envFile, configFile, processEnv: {} });
   assert.equal(config.player, 'auto');
+  assert.equal(config.requireAudioOutput, true);
+  assert.equal(config.audioOutputCacheMs, 2_000);
+  assert.equal(config.audioOutputCheckTimeoutMs, 3_000);
   assert.equal(config.afplayCommand, '/usr/bin/afplay');
   assert.deepEqual(config.macosMediaApps, ['com.apple.Music', 'com.spotify.client']);
   assert.equal(config.summarizeFinalAnswer, true);

@@ -1,6 +1,6 @@
 {
   "name": "codex-mosi-tts",
-  "version": "0.4.1",
+  "version": "0.5.0",
   "type": "module",
   "description": "A local Windows and macOS voice companion that reads Codex messages aloud with selectable StepFun or Mosi TTS.",
   "license": "MIT",
@@ -35,7 +35,7 @@
     "speak": "node src/cli.js speak",
     "summarize": "node src/cli.js summarize",
     "test": "node --test",
-    "check": "node --check src/cli.js && node --check src/stepfun-client.js && node --check src/stepfun-tts-client.js && node --check src/final-summarizer.js && node --check src/media-controller.js && node --check src/service-manager.js && node --check scripts/media-interrupt-macos.js && node --check scripts/service.js && node --check scripts/generate-voice-samples.js && node --test",
+    "check": "node --check src/cli.js && node --check src/audio-output-detector.js && node --check src/stepfun-client.js && node --check src/stepfun-tts-client.js && node --check src/final-summarizer.js && node --check src/media-controller.js && node --check src/service-manager.js && node --check scripts/media-interrupt-macos.js && node --check scripts/service.js && node --check scripts/generate-voice-samples.js && node --test",
     "start:background": "node scripts/service.js start",
     "stop": "node scripts/service.js stop",
     "install:autostart": "node scripts/service.js install",

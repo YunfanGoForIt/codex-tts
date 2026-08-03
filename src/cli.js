@@ -34,6 +34,7 @@ async function startBridge() {
   try {
     const voice = await client.resolveVoice();
     const playback = await player.check();
+    const audioOutputAvailable = await player.hasAudioOutput({ fresh: true });
     await player.cleanupStaleAudio();
     queue = new SpeechQueue({ client, player, summarizer, config, logger });
     watcher = new CodexWatcher({
@@ -52,6 +53,8 @@ async function startBridge() {
       ttsProvider: config.ttsProvider,
       ttsModel: config.ttsProvider === 'stepfun' ? config.stepfunTtsModel : config.model,
       pauseOtherMedia: config.pauseOtherMedia,
+      requireAudioOutput: config.requireAudioOutput,
+      audioOutputAvailable,
       playbackGainDb: config.playbackGainDb,
       playbackRate: config.playbackRate,
       summarizeFinalAnswer: config.summarizeFinalAnswer,
@@ -67,6 +70,8 @@ async function startBridge() {
       voiceId: voice.id,
       voiceName: voice.name,
       player: playback,
+      requireAudioOutput: config.requireAudioOutput,
+      audioOutputAvailable,
       pauseOtherMedia: config.pauseOtherMedia,
       playbackGainDb: config.playbackGainDb,
       playbackRate: config.playbackRate,
@@ -124,6 +129,7 @@ async function doctor() {
     if ([401, 402, 403].includes(error.status)) ok = false;
   }
   const playback = await player.check();
+  const audioOutputAvailable = await player.hasAudioOutput({ fresh: true });
   console.log(JSON.stringify({
     ok,
     ttsProvider: config.ttsProvider,
@@ -134,6 +140,8 @@ async function doctor() {
     voiceList,
     selectedVoice: { id: voice.id, name: voice.name },
     playback,
+    requireAudioOutput: config.requireAudioOutput,
+    audioOutputAvailable,
     pauseOtherMedia: config.pauseOtherMedia,
     playbackGainDb: config.playbackGainDb,
     playbackRate: config.playbackRate,
@@ -158,6 +166,16 @@ async function listVoices() {
 async function speak(args) {
   const { config, client, player } = await build();
   const text = args.join(' ').trim() || 'Codex 语音陪伴已连接。';
+  const audioOutputAvailable = await player.hasAudioOutput({ fresh: true });
+  if (!audioOutputAvailable) {
+    console.log(JSON.stringify({
+      ok: true,
+      skipped: true,
+      reason: 'no_audio_output',
+      chars: text.length,
+    }));
+    return;
+  }
   const synthesisStartedAt = Date.now();
   const audio = await client.synthesize(text);
   const synthesisMs = Date.now() - synthesisStartedAt;

@@ -32,6 +32,7 @@
 - 支持音色、音量增益和 `0.5×`～`2.0×` 本地播放速度。
 - 登录 Windows 或 macOS 后自动启动，无需管理员权限。
 - 消息严格排队，避免多条语音互相重叠。
+- 没有可用扬声器或耳机时，在摘要与语音 API 之前跳过播报，避免无效消耗。
 - API Key、个人音色和试听音频默认不进入 Git。
 
 ```mermaid
@@ -294,6 +295,9 @@ npm run samples -- ./my-voices.json ./voice-samples/my-comparison
 | `STEPFUN_TTS_TEXT_NORMALIZATION` | `enhanced` | `standard` 或更适合播报的 `enhanced` |
 | `STEPFUN_TTS_SAMPLE_RATE` | `48000` | `8000` / `16000` / `22050` / `24000` / `48000` |
 | `TTS_MAX_CHARS_PER_REQUEST` | `500` | 长消息分段长度 |
+| `TTS_REQUIRE_AUDIO_OUTPUT` | `true` | 没有活动音频输出设备时跳过摘要和语音 API |
+| `TTS_AUDIO_OUTPUT_CACHE_MS` | `2000` | 音频设备状态的短期缓存时间 |
+| `TTS_AUDIO_OUTPUT_CHECK_TIMEOUT_MS` | `3000` | 单次系统音频端点检测超时 |
 | `TTS_PAUSE_OTHER_MEDIA` | `true` | 播报时暂停其他媒体 |
 | `TTS_MEDIA_PAUSE_MAX_MS` | `900000` | 异常情况下恢复媒体的保护时间 |
 | `TTS_PLAYBACK_GAIN_DB` | `4` | TTS 音频增益，范围 `-12`～`+12` |
